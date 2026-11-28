@@ -204,14 +204,82 @@ The MI50 wins on capacity and bandwidth, and on Linux it wins on throughput
 once a gfx906 fork is used. On FreeBSD it wins only on capacity; the CUDA P100
 is faster per watt and far less work to operate.
 
-For the models in `p100-mk`: Groot 19B-A3B Q4 (11 GB) and Flint 40B-A2.5B IQ3
-(14 GB) already fit the P100. The MI50 would allow IQ4/IQ5 and longer KV, but
-only through a second Vulkan server. It is not a drop-in replacement for
-`p100_llama`.
+For the models in `p100-mk`: Groot 19B-A3B Q4 (11 GB) fits both cards. Flint is
+the interesting case; see the next section. The MI50 would allow higher quants
+and longer KV, but only through a second Vulkan server. It is not a drop-in
+replacement for `p100_llama`.
+
+## Flint
+
+Flint is 39.8B total / 2.5B active, a MoE model. IQ3_XXS is 14.5 GB,
+IQ2_XXS 11.9 GB. The 128k KV estimate of 1.8 GB comes from the P100 ladder at
+`q8_0`; the IQ4/Q4/Q5 sizes are approximate.
+
+| Flint configuration | P100 16 GB | MI50 32 GB |
+|---|---|---|
+| IQ3_XXS, 48k, `q4_0` KV | fits, 14.46 GB, 37.4 t/s | fits |
+| IQ3_XXS, 128k | ~16.3 GB, does not fit | fits |
+| IQ2_XXS, 128k, `q8_0` KV | fits, 13.73 GB, 41.2 t/s | fits |
+| IQ4_XXS, 128k | ~22 GB, does not fit | fits |
+| Q4_K_M, 128k | ~26 GB, does not fit | fits, tight |
+| Q5_K_M, 128k | ~30 GB, does not fit | fits, very tight |
+
+At 48k the P100 tops out at IQ3. At 128k the P100 is limited to IQ2 while the
+MI50 fits IQ4 or Q4_K_M; that is the real difference for Flint, more than the
+context length itself.
+
+| | P100 16 GB | MI50 32 GB |
+|---|---:|---:|
+| Flint decode, current config | 37-41 t/s | no direct number |
+| 30B-A3B MoE decode, ROCm | - | 73-90 t/s |
+| 30B-A3B MoE decode, Vulkan | - | ~73 t/s |
+| Flint prefill | 389 t/s | - |
+| 35B-A3B prefill | - | 864-968 t/s |
+
+There is no public Flint benchmark on the MI50. The 30B-A3B rows are proxies:
+Flint has 2.5B active against 3B, so 60-90 t/s on ROCm and 50-75 t/s on Vulkan
+is an estimate, not a measurement. At 128k depth there is no data; flash
+attention and 1 TB/s help, but attention cost grows.
+
+The MI50 wins on Flint capacity and on Linux ROCm throughput. The P100 wins on
+software: CUDA 12.6, the `sm_60` CUDA-graphs patch, and a working Flint at
+48k/IQ3 or 128k/IQ2. A FreeBSD MI50 has no ROCm and no graph-capture
+equivalent; the ROCm fork numbers do not transfer. A V100 32 GB is the safer
+CUDA route to IQ4 at 128k.
+
+## R730
+
+The MI50 fits a PowerEdge R730 only with Dell's GPU enablement kit. Dell
+supports two 300 W full-length double-wide GPUs; one card goes in slot 4 on
+Riser 2 (x16), two need the optional Riser 3 and slots 4 and 6. Both CPUs and
+two 1100 W PSUs are required.
+
+| Item | R730 | MI50 32 GB |
+|---|---|---|
+| PCIe | 3.0 x16 | 4.0 x16, trains at 3.0 |
+| Length | full-length slots | 267 mm |
+| Slots | 2x double-wide, 300 W | dual-slot |
+| Power | GPU kit: 6-pin + 8-pin; 2x 1100 W | 300 W; 2x 8-pin or 1x 6-pin + 1x 8-pin |
+| Cooling | GPU shroud, 30 C inlet max | passive |
+| Dell support | Tesla/GRID/FirePro | not listed |
+
+Some 32 GB listings show 2x 8-pin, others 1x 6-pin + 1x 8-pin; check the card.
+The Dell GPU cable is 6-pin + 8-pin, so a 2x 8-pin card needs a second 8-pin
+cable or an adapter.
+
+The R730 fans may run at 100% with an uncertified card. The third-party PCIe
+fan response can be disabled through iDRAC/racadm, but the server is a loud 2U
+either way. Enable Above 4G decoding and PCIe atomics; AMD Instinct needs the
+atomics. Dell does not list the MI50, so test with a return option.
 
 ## Status
 
 - **Not tested on MI50 hardware.** No card was available for this branch.
+- **Flint on MI50:** no direct benchmark. The 60-90 t/s ROCm and 50-75 t/s
+  Vulkan figures are proxies from 30B-A3B MoE; the capacity table uses the
+  measured P100 KV sizes.
+- **R730:** desk research. GPU enablement kit, optional Riser 3, 2x 1100 W PSUs
+  and BIOS atomics were not tested here; the MI50 is not Dell-supported.
 - Linux: ROCm 10 does not support gfx906; ROCm 5.7 is the last full release.
   The forks above are community work; numbers vary with clocks and cooling.
 - FreeBSD: Vulkan works, ROCm does not. No MI50 benchmark was found.
@@ -222,6 +290,11 @@ only through a second Vulkan server. It is not a drop-in replacement for
 
 ## Sources
 
+- [p100-mk README and Flint numbers](https://github.com/baud-9600/llamacpp-mk/blob/p100-mk/README.md)
+- [Dell R730 GPU installation guidelines](https://www.dell.com/support/manuals/en-us/poweredge-r730/r730_ompublication/gpu-card-installation-guidelines)
+- [Dell R730 GPU enablement kit notes](https://maxdoubin.com/blog/dell-r730-gpu-enablement-kit)
+- [TechPowerUp: Radeon Instinct MI50](https://www.techpowerup.com/gpu-specs/radeon-instinct-mi50.c3335)
+- [R730 third-party PCIe fan workaround](https://seanthegeek.net/posts/how-to-stop-all-fans-from-running-at-100-when-a-third-patry-gpu-is-installed-in-a-dell-13th-generation-poweredge-server/)
 - [FreeBSD ROCm status, Q3 2026](https://www.freebsd.org/status/report-2026-07-2026-09/rocm/)
 - [FreeBSD forum: MI50, Vulkan and OpenCL](https://forums.freebsd.org/threads/opencl-crashes-the-gpu-amd-mi50.102074/)
 - [FreeBSD forum: four MI50s and Vulkan enumeration](https://forums.freebsd.org/threads/vulkan-driver-only-loaded-on-some-gpus.101265/)
