@@ -141,6 +141,20 @@ user fixed it in `drivers/gpu/drm/drm_sysctl_freebsd.c` of
 merged upstream at the time of writing. Without it, only two MI50s appear in
 `vulkaninfo` even though all four are visible in `pciconf`.
 
+## Benchmark kit
+
+`mi50/models.ini` holds the router presets; `scripts/bench-all.sh` runs the
+`llama-bench` matrix and the context ladder. `bench/README.md` has the matrix
+and commands; `results/README.md` is the results template.
+
+```sh
+export LLAMA_BENCH=/path/to/llama.cpp/build/bin/llama-bench
+export LLAMA_SERVER=/path/to/llama.cpp/build/bin/llama-server
+export MODELS_DIR=/models
+./scripts/bench-all.sh
+# -> results/2026-..-mi50/
+```
+
 ## Configuration
 
 | Setting | Default | Effect |
@@ -274,7 +288,9 @@ atomics. Dell does not list the MI50, so test with a return option.
 
 ## Status
 
-- **Not tested on MI50 hardware.** No card was available for this branch.
+- **Not tested on MI50 hardware.** No card was available for this branch. The
+  benchmark kit in `bench/` and the router presets in `mi50/models.ini` are
+  prepared but have not been run.
 - **Flint on MI50:** no direct benchmark. The 60-90 t/s ROCm and 50-75 t/s
   Vulkan figures are proxies from 30B-A3B MoE; the capacity table uses the
   measured P100 KV sizes.
