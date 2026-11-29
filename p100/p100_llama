@@ -1,0 +1,95 @@
+#!/bin/sh
+#
+# PROVIDE: p100_llama
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# llama.cpp router for the P100 jail. All model settings live in the INI file;
+# this script only starts the router and keeps it supervised by daemon(8).
+#
+# /etc/rc.conf:
+#   p100_llama_enable="YES"
+#   p100_llama_port="9931"
+#   p100_llama_preset="/models/models.ini"
+
+[ -r /etc/rc.conf ] && . /etc/rc.conf
+[ -r /etc/rc.conf.local ] && . /etc/rc.conf.local
+
+name=p100_llama
+pidfile=/var/run/${name}.pid
+logfile=/var/log/p100_llama.log
+bin=/compat/linux/root/llama-ink-proto/build/bin/llama-server
+preset=${p100_llama_preset:-/models/models.ini}
+port=${p100_llama_port:-9931}
+host=${p100_llama_host:-0.0.0.0}
+lib=/compat/linux/usr/lib64:/compat/linux/usr/local/cuda-12.6/lib64
+preload=/compat/linux/root/dummy-uvm.so
+# Extra env for the router (empty by default; the proto build needs no flags).
+env_extra=${p100_llama_env:-}
+models_max=${p100_llama_models_max:-1}
+
+enabled() {
+    eval "v=\${${name}_enable:-NO}"
+    [ "$v" = "YES" ]
+}
+
+running() {
+    [ -f "$pidfile" ] || return 1
+    pid=$(cat "$pidfile" 2>/dev/null)
+    [ -n "$pid" ] || return 1
+    kill -0 "$pid" 2>/dev/null
+}
+
+start() {
+    if running; then
+        echo "${name} already running (pid $(cat "$pidfile"))"
+        return 0
+    fi
+    rm -f "$pidfile"
+    /usr/sbin/daemon -f -p "$pidfile" -o "$logfile" \
+        env LD_LIBRARY_PATH="$lib" LD_PRELOAD="$preload" $env_extra \
+        "$bin" --models-preset "$preset" --models-max "$models_max" \
+        --jinja --no-webui --host "$host" --port "$port"
+    sleep 1
+    if running; then
+        echo "${name} started (pid $(cat "$pidfile"))"
+    else
+        echo "${name} failed to start, see $logfile"
+        return 1
+    fi
+}
+
+stop() {
+    if ! running; then
+        echo "${name} not running"
+        rm -f "$pidfile"
+        return 0
+    fi
+    pid=$(cat "$pidfile")
+    kill "$pid" 2>/dev/null
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ $i -lt 30 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    kill -9 "$pid" 2>/dev/null
+    rm -f "$pidfile"
+    echo "${name} stopped"
+}
+
+status() {
+    if running; then
+        echo "${name} is running as pid $(cat "$pidfile")"
+    else
+        echo "${name} is not running"
+        return 1
+    fi
+}
+
+case "$1" in
+start) enabled && start ;;
+stop) stop ;;
+restart) stop; start ;;
+status) status ;;
+*) echo "usage: $0 {start|stop|restart|status}"; exit 2 ;;
+esac

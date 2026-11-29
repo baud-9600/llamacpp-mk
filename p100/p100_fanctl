@@ -1,0 +1,51 @@
+#!/bin/sh
+#
+# PROVIDE: p100_fanctl
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# Temperature/night aware iDRAC fan control for the P100.
+#
+# Add to /etc/rc.conf:
+#   p100_fanctl_enable="YES"
+#   p100_fanctl_ipmi_if="open"           # local /dev/ipmi0, or "lanplus"
+#   p100_fanctl_idrac_host="10.10.10.20" # only for lanplus
+#   p100_fanctl_idrac_user="root"
+#   p100_fanctl_pass_file="/usr/local/etc/p100-fanctl.pass"
+#   p100_fanctl_max_duty="100"
+#   p100_fanctl_night_max="10"
+#   p100_fanctl_metrics_url="https://metrics.asdfghasdfgh.de"
+
+. /etc/rc.subr
+
+name=p100_fanctl
+rcvar=p100_fanctl_enable
+load_rc_config $name
+
+: ${p100_fanctl_enable:="NO"}
+: ${p100_fanctl_ipmi_if:="open"}
+: ${p100_fanctl_idrac_host:=""}
+: ${p100_fanctl_idrac_user:="root"}
+: ${p100_fanctl_pass_file:="/usr/local/etc/p100-fanctl.pass"}
+: ${p100_fanctl_max_duty:="100"}
+: ${p100_fanctl_night_max:="10"}
+: ${p100_fanctl_metrics_url:="https://metrics.asdfghasdfgh.de"}
+: ${p100_fanctl_script:="/usr/local/libexec/p100/fanctl.sh"}
+: ${p100_fanctl_logfile:="/var/log/p100_fanctl.log"}
+
+pidfile="/var/run/${name}.pid"
+procname="/bin/sh"
+
+fanctl_args="--ipmi ${p100_fanctl_ipmi_if} --metrics-url ${p100_fanctl_metrics_url} --max-duty ${p100_fanctl_max_duty} --night-max ${p100_fanctl_night_max}"
+if [ "${p100_fanctl_ipmi_if}" = "lanplus" ]; then
+    fanctl_args="${fanctl_args} --idrac-host ${p100_fanctl_idrac_host} -U ${p100_fanctl_idrac_user}"
+    if [ -n "${p100_fanctl_pass_file}" ] && [ -f "${p100_fanctl_pass_file}" ]; then
+        fanctl_args="${fanctl_args} -f ${p100_fanctl_pass_file}"
+    fi
+fi
+
+command="/usr/sbin/daemon"
+command_args="-f -p ${pidfile} -o ${p100_fanctl_logfile} ${p100_fanctl_script} ${fanctl_args}"
+required_files="${p100_fanctl_script}"
+
+run_rc_command "$1"

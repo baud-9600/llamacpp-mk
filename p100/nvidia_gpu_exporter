@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# PROVIDE: nvidia_gpu_exporter
+# REQUIRE: NETWORKING
+#
+# nvidia_gpu_exporter for the P100 (static Linux binary under the linuxulator).
+# Add to /etc/rc.conf:
+#   nvidia_gpu_exporter_enable="YES"
+#   nvidia_gpu_exporter_port="9835"
+
+. /etc/rc.subr
+
+name=nvidia_gpu_exporter
+rcvar=nvidia_gpu_exporter_enable
+load_rc_config $name
+
+: ${nvidia_gpu_exporter_enable:="NO"}
+: ${nvidia_gpu_exporter_port:="9835"}
+: ${nvidia_gpu_exporter_bin:="/usr/local/bin/nvidia_gpu_exporter"}
+: ${nvidia_gpu_exporter_log:="/var/log/nvidia_gpu_exporter.log"}
+
+pidfile="/var/run/${name}.pid"
+procname="/usr/local/bin/nvidia_gpu_exporter"
+command="/usr/sbin/daemon"
+command_args="-f -p ${pidfile} -o ${nvidia_gpu_exporter_log} ${nvidia_gpu_exporter_bin} --web.listen-address=:${nvidia_gpu_exporter_port}"
+required_files="${nvidia_gpu_exporter_bin}"
+
+run_rc_command "$1"

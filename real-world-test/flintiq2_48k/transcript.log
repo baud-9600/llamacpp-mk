@@ -1,0 +1,7 @@
+[0m
+> build · flintiq2_48k
+[0m→ [0mSkill "Agent loop for small models" 
+> build · flintiq2_48k
+Goal: Create a FreeBSD port for the TypeRelay sync/API server (apps/server) from tag 202611251.
+
+Next: SSH into root@10.10.11.110 and inspect the ports tree state.

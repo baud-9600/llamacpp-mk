@@ -1,0 +1,12 @@
+=== test start Sun Nov 29 14:54:43 CET 2026
+=== start groot Sun Nov 29 14:55:03 CET 2026
+=== end groot rc=142 dur=3600s
+=== start inkling Sun Nov 29 15:55:43 CET 2026
+=== end inkling rc=142 dur=3601s
+=== start flint48k Sun Nov 29 16:56:01 CET 2026
+=== end flint48k rc=0 dur=474s
+=== start flintiq2_48k Sun Nov 29 17:04:36 CET 2026
+=== end flintiq2_48k rc=1 dur=1s
+=== rerun start flintiq2_48k Sun Nov 29 17:07:13 CET 2026
+=== rerun end flintiq2_48k rc=0 dur=459s
+=== rerun ALL_DONE Sun Nov 29 17:14:54 CET 2026

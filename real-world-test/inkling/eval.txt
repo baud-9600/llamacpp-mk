@@ -1,0 +1,6 @@
+Inkling, 3601 s cap, rc=142.
+
+No files in /usr/mports/www/typerelay. The transcript has 52 assistant turns,
+mostly reading the extracted apps/server tree; no port was written.
+
+Verdict: no result. 0/10.

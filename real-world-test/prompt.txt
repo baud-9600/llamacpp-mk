@@ -1,0 +1,18 @@
+Goal: Create a FreeBSD port for the TypeRelay sync/API server (Node.js,
+apps/server) from https://github.com/typerelay/typerelay, tag 202611251.
+Server part only: no Rust client, no Tauri desktop, no TUI.
+
+Work on root@10.10.11.110 (FreeBSD 15.2) over SSH; passwordless SSH is set up.
+Port directory: /usr/mports/www/typerelay. The build host is prepared:
+node24, pnpm, mongodb80 and memcached are installed. Do not install or
+upgrade packages. Distfiles: /usr/ports/distfiles.
+
+Do not git clone TypeRelay; download the tag tarball. Do not base the port on
+another TypeRelay port. The host and your client have network; use the internet
+for documentation.
+
+You have 60 minutes. Work autonomously. Done means `portlint -a` reports no
+errors and `cd /usr/mports/www/typerelay && make package` exits 0 and creates a
+package.
+
+Report the files, the result and what is still missing.

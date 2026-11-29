@@ -1,0 +1,53 @@
+#!/bin/sh
+#
+# PROVIDE: typerelay_server
+# REQUIRE: LOGIN
+# KEYWORD: shutdown
+#
+# Add the following line to /etc/rc.conf to enable typerelay-server:
+#   typerelay_server_enable=YES
+#
+# Optional settings:
+#   typerelay_server_env_file   - env file (default: %%PREFIX%%/etc/typerelay-server.env)
+#   typerelay_server_user       - user to run as (default: www)
+#   typerelay_server_start_mode - "web" (default) or "scheduler"
+
+. /etc/rc.subr
+
+name=typerelay_server
+rcvar=typerelay_server_enable
+
+: ${typerelay_server_enable:=NO}
+: ${typerelay_server_env_file:=%%PREFIX%%/etc/typerelay-server.env}
+: ${typerelay_server_user:=www}
+: ${typerelay_server_start_mode:=web}
+
+load_rc_config $name
+
+command="%%PREFIX%%/bin/node"
+command_args="--disable-warning=ExperimentalWarning --import @typerelay/observability/register scripts/start.js"
+pidfile="/var/run/typerelay-server/typerelay.pid"
+cwd="%%PREFIX%%/typerelay-server/apps/server"
+command_user="www"
+
+start_precmd=typerelay_server_precmd
+
+typerelay_server_precmd()
+{
+	[ -d "${pidfile%/*}" ] || install -d -o www -g www "${pidfile%/*}"
+	if [ -f "${typerelay_server_env_file}" ]; then
+		set -a
+		. "${typerelay_server_env_file}"
+		set +a
+	fi
+	case "${typerelay_server_start_mode}" in
+	scheduler)
+		SERVER_MODE=scheduler
+		;;
+	*)
+		unset SERVER_MODE
+		;;
+	esac
+}
+
+run_rc_command "$1"

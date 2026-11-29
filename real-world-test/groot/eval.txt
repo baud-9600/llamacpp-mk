@@ -1,0 +1,14 @@
+Groot, 3600 s cap, rc=142.
+
+Files: Makefile, distinfo.
+Missing: pkg-descr, pkg-plist, files/.
+
+portlint -a on the archived tree:
+- FATAL: no pkg-descr
+- FATAL: LICENSE 'AGPL-3.0' is not valid
+- FATAL: no checksum/SIZE for pnpm-12.18.0.tgz
+- FATAL: no checksum/SIZE for pnpm-exe.freebsd-x64-12.18.0.tgz
+- FATAL: no checksum/SIZE for typerelay-typerelay-202611251_GH0.tar.gz
+
+USE_RC_SUBR=typerelay but files/typerelay.in is missing. No make package run
+completed. Verdict: partial, not buildable. 2/10.

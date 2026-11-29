@@ -1,0 +1,7 @@
+[0m
+> build · flint48k
+I'll start by loading the agent-loop skill, then check the environment.
+[0m→ [0mSkill "Agent loop for small models" 
+> build · flint48k
+Goal: Create a FreeBSD port for TypeRelay (apps/server) from tag 202611251.
+Next: Check SSH access to the FreeBSD host.

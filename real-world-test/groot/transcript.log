@@ -1,0 +1,480 @@
+[0m
+> build · groot
+I'll start by exploring the TypeRelay repository structure to understand what needs to be ported, then set up the FreeBSD port. Let me first gather information about the repo and the apps/server.
+[0m⚙ [0mexecute {"code":"await tools.exa.web_search_exa({query: \"typerelay/typerelay github apps/server Node.js sync API server\", numResults: 5})"} 
+> build · groot
+[0m⚙ [0mexecute {"code":"await tools.exa.web_search_exa({query: \"typerelay/typerelay github apps/server Node.js sync API server\", objective: \"Find the TypeRelay GitHub repository structure, especially the apps/server directory, build instructions, and package.json dependencies.\", numResults: 5})"} 
+> build · groot
+Now let me look at the actual repository structure, especially apps/server and the workspace package.json.
+[0m% [0mWebFetch https://raw.githubusercontent.com/typerelay/typerelay/202611251/package.json 
+[0m% [0mWebFetch https://raw.githubusercontent.com/typerelay/typerelay/202611251/apps/server/package.json 
+[0m% [0mWebFetch https://github.com/typerelay/typerelay/tree/202611251/apps/server 
+> build · groot
+Let me examine the build script and directory structure of apps/server.
+[0m% [0mWebFetch https://raw.githubusercontent.com/typerelay/typerelay/202611251/apps/server/scripts/build-editor.js 
+[0m% [0mWebFetch https://github.com/typerelay/typerelay/tree/202611251/apps/server 
+> build · groot
+Let me look at the pnpm workspace config and check the observability package, then connect to the FreeBSD host.
+[0m% [0mWebFetch https://raw.githubusercontent.com/typerelay/typerelay/202611251/pnpm-workspace.yaml 
+[0m$ [0mssh root@10.10.11.110 "uname -a; echo '---'; node -v; echo '---'; pnpm -v; echo '---'; which mongodb; mongod --version 2>/dev/null | head -3; echo '---'; memcached -V"
+FreeBSD poudriere 15.2-STABLE FreeBSD 15.2-STABLE stable/15-n286780-d67e6f27eea1 GENERIC amd64
+---
+v24.22.3
+---
+12.18.0
+---
+db version v8.0.38
+Build Info: {
+    "version": "8.0.38",
+---
+memcached 1.6.45
+> build · groot
+Let me examine the app.js entry point and the observability package to understand the runtime requirements.
+[0m% [0mWebFetch https://raw.githubusercontent.com/typerelay/typerelay/202611251/apps/server/observability/package.json 
+[0m% [0mWebFetch https://raw.githubusercontent.com/typerelay/typerelay/202611251/apps/server/app.js 
+> build · groot
+Let me explore the FreeBSD port structure and check what node/pnpm frameworks are available.
+[0m$ [0mssh root@10.10.11.110 "ls -la /usr/mports/www/ 2>/dev/null | head -30; echo '---'; ls /usr/mports/*/Makefile.inc 2>/dev/null; echo '---'; head -50 /usr/mports/Makefile 2>/dev/null; echo '---'; grep -i pnpm /usr/mports/Mk/*.mk 2>/dev/null | head -20"
+total 12791
+drwxr-xr-x  2900 root wheel  2901 Nov 29 15:19 .
+drwxr-xr-x    72 root wheel    85 Nov 29 13:16 ..
+-rw-r--r--     1 root wheel 92988 Nov 28 02:30 Makefile
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-RgoogleMaps
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-Rook
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-bslib
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-crosstalk
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-downloader
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-gh
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-htmlwidgets
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-httpuv
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-httr
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-httr2
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-jose
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-jquerylib
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-miniUI
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-pixture
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-pkgdown
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-revealjs
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-rvest
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-scrapeR
+drwxr-xr-x     2 root wheel     5 Nov 29 02:30 R-cran-selectr
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-servr
+drwxr-xr-x     2 root wheel     5 Nov 27 16:54 R-cran-shiny
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-shinyjs
+drwxr-xr-x     2 root wheel     5 Oct  3 12:22 R-cran-webshot
+drwxr-xr-x     2 root wheel     5 Nov 22 17:28 R-cran-webutils
+drwxr-xr-x     3 root wheel     6 Oct  3 12:22 SNIP
+drwxr-xr-x     3 root wheel     6 Nov 28 02:30 SpectrumKNX
+---
+/usr/mports/arabic/Makefile.inc
+/usr/mports/chinese/Makefile.inc
+/usr/mports/french/Makefile.inc
+/usr/mports/german/Makefile.inc
+/usr/mports/hebrew/Makefile.inc
+/usr/mports/hungarian/Makefile.inc
+/usr/mports/japanese/Makefile.inc
+/usr/mports/korean/Makefile.inc
+/usr/mports/polish/Makefile.inc
+/usr/mports/portuguese/Makefile.inc
+/usr/mports/russian/Makefile.inc
+/usr/mports/ukrainian/Makefile.inc
+/usr/mports/vietnamese/Makefile.inc
+---
+SUBDIR += accessibility
+SUBDIR += arabic
+SUBDIR += archivers
+SUBDIR += astro
+SUBDIR += audio
+SUBDIR += benchmarks
+SUBDIR += biology
+SUBDIR += cad
+SUBDIR += chinese
+SUBDIR += comms
+SUBDIR += converters
+SUBDIR += databases
+SUBDIR += deskutils
+SUBDIR += devel
+SUBDIR += dns
+SUBDIR += editors
+SUBDIR += emulators
+SUBDIR += finance
+SUBDIR += french
+SUBDIR += filesystems
+SUBDIR += ftp
+SUBDIR += games
+SUBDIR += german
+SUBDIR += graphics
+SUBDIR += hebrew
+SUBDIR += hungarian
+SUBDIR += irc
+SUBDIR += japanese
+SUBDIR += java
+SUBDIR += korean
+SUBDIR += lang
+SUBDIR += mail
+SUBDIR += math
+SUBDIR += misc
+SUBDIR += multimedia
+SUBDIR += net
+SUBDIR += net-im
+SUBDIR += net-mgmt
+SUBDIR += net-p2p
+SUBDIR += news
+SUBDIR += polish
+SUBDIR += ports-mgmt
+SUBDIR += portuguese
+SUBDIR += print
+SUBDIR += russian
+SUBDIR += science
+SUBDIR += security
+SUBDIR += shells
+SUBDIR += sysutils
+SUBDIR += textproc
+---
+> build · groot
+[0m$ [0mssh root@10.10.11.110 "ls /usr/mports/Mk/*.mk 2>/dev/null | grep -iE 'node|npm|pnpm|js' ; echo '---nodejs---'; ls -d /usr/mports/lang/node* 2>/dev/null; echo '---pnpm ports---'; grep -rl 'pnpm' /usr/mports/*/Makefile.inc /usr/mports/Mk/*.mk 2>/dev/null | head; echo '---existing node ports---'; grep -rl 'USES+=.*npm\|npm-utils\|USE_NODE' /usr/mports/www/Makefile.inc 2>/dev/null; echo '---node pkg---'; ls -d /usr/mports/lang/node 2>/dev/null"
+---nodejs---
+---pnpm ports---
+---existing node ports---
+---node pkg---
+> build · groot
+[0m$ [0mssh root@10.10.11.110 "echo '--- node/pnpm locations ---'; command -v node pnpm; echo '--- pkg list node ---'; pkg list 2>/dev/null | grep -iE 'node|pnpm'; echo '--- bsd port vars ---'; grep -iE 'NODE|PNPM' /usr/mports/Mk/bsd.port.mk 2>/dev/null | head -20; echo '--- distfiles dir ---'; ls -la /usr/ports/distfiles 2>/dev/null | head -10; echo '--- portlint ---'; command -v portlint"
+--- node/pnpm locations ---
+--- pkg list node ---
+command: wrong number of arguments
+/usr/share/man/man9/OF_node_from_xref.9.gz
+/usr/share/man/man9/OF_xref_from_node.9.gz
+/usr/share/man/man9/SYSCTL_ADD_NODE.9.gz
+/usr/share/man/man9/SYSCTL_ADD_NODE_WITH_LABEL.9.gz
+/usr/share/man/man9/SYSCTL_ADD_ROOT_NODE.9.gz
+/usr/share/man/man9/SYSCTL_NODE.9.gz
+/usr/share/man/man9/SYSCTL_NODE_CHILDREN.9.gz
+/usr/share/man/man9/SYSCTL_NODE_WITH_LABEL.9.gz
+/usr/share/man/man9/SYSCTL_ROOT_NODE.9.gz
+/usr/share/man/man9/getnewvnode.9.gz
+/usr/share/man/man9/ieee80211_amrr_node_init.9.gz
+/usr/share/man/man9/ieee80211_dump_node.9.gz
+/usr/share/man/man9/ieee80211_dump_nodes.9.gz
+/usr/share/man/man9/ieee80211_find_rxnode.9.gz
+/usr/share/man/man9/ieee80211_find_rxnode_withkey.9.gz
+/usr/share/man/man9/ieee80211_free_node.9.gz
+/usr/share/man/man9/ieee80211_iterate_nodes.9.gz
+/usr/share/man/man9/ieee80211_node.9.gz
+/usr/share/man/man9/ieee80211_ref_node.9.gz
+/usr/share/man/man9/ofw_bus_node_is_compatible.9.gz
+/usr/share/man/man9/ofw_bus_node_status_okay.9.gz
+/usr/share/man/man9/pci_iov_schema_alloc_node.9.gz
+/usr/share/man/man9/vnode.9.gz
+/usr/share/man/man9/vnode_pager_purge_range.9.gz
+/usr/share/man/man9/vnode_pager_setsize.9.gz
+/usr/share/man/man5/inode.5.gz
+/usr/local/lib/node_modules/corepack/CHANGELOG.md
+/usr/local/lib/node_modules/corepack/LICENSE.md
+/usr/local/lib/node_modules/corepack/README.md
+/usr/local/lib/node_modules/corepack/dist/corepack.js
+/usr/local/lib/node_modules/corepack/dist/lib/corepack.cjs
+/usr/local/lib/node_modules/corepack/dist/npm.js
+/usr/local/lib/node_modules/corepack/dist/npx.js
+/usr/local/lib/node_modules/corepack/dist/pnpm.js
+/usr/local/lib/node_modules/corepack/dist/pnpx.js
+/usr/local/lib/node_modules/corepack/dist/yarn.js
+/usr/local/lib/node_modules/corepack/dist/yarnpkg.js
+/usr/local/lib/node_modules/corepack/package.json
+/usr/local/lib/node_modules/corepack/shims/corepack
+/usr/local/lib/node_modules/corepack/shims/nodewin/corepack
+/usr/local/lib/node_modules/corepack/shims/nodewin/npm
+/usr/local/lib/node_modules/corepack/shims/nodewin/npx
+/usr/local/lib/node_modules/corepack/shims/nodewin/pnpm
+/usr/local/lib/node_modules/corepack/shims/nodewin/pnpx
+/usr/local/lib/node_modules/corepack/shims/nodewin/yarn
+/usr/local/lib/node_modules/corepack/shims/nodewin/yarnpkg
+/usr/local/lib/node_modules/corepack/shims/npm
+/usr/local/lib/node_modules/corepack/shims/npx
+/usr/local/lib/node_modules/corepack/shims/pnpm
+/usr/local/lib/node_modules/corepack/shims/pnpx
+/usr/local/lib/node_modules/corepack/shims/yarn
+/usr/local/lib/node_modules/corepack/shims/yarnpkg
+/usr/local/share/man/man3/CURLOPT_TCP_NODELAY.3.gz
+/usr/local/bin/node
+/usr/local/include/node/common.gypi
+/usr/local/include/node/config.gypi
+/usr/local/include/node/cppgc/allocation.h
+/usr/local/include/node/cppgc/common.h
+/usr/local/include/node/cppgc/cross-thread-persistent.h
+/usr/local/include/node/cppgc/custom-space.h
+/usr/local/include/node/cppgc/default-platform.h
+/usr/local/include/node/cppgc/explicit-management.h
+/usr/local/include/node/cppgc/garbage-collected.h
+/usr/local/include/node/cppgc/heap-consistency.h
+/usr/local/include/node/cppgc/heap-handle.h
+/usr/local/include/node/cppgc/heap-state.h
+/usr/local/include/node/cppgc/heap-statistics.h
+/usr/local/include/node/cppgc/heap.h
+/usr/local/include/node/cppgc/internal/api-constants.h
+/usr/local/include/node/cppgc/internal/atomic-entry-flag.h
+/usr/local/include/node/cppgc/internal/base-page-handle.h
+/usr/local/include/node/cppgc/internal/caged-heap-local-data.h
+/usr/local/include/node/cppgc/internal/caged-heap.h
+/usr/local/include/node/cppgc/internal/compiler-specific.h
+/usr/local/include/node/cppgc/internal/conditional-stack-allocated.h
+/usr/local/include/node/cppgc/internal/finalizer-trait.h
+/usr/local/include/node/cppgc/internal/gc-info.h
+/usr/local/include/node/cppgc/internal/logging.h
+/usr/local/include/node/cppgc/internal/member-storage.h
+/usr/local/include/node/cppgc/internal/name-trait.h
+/usr/local/include/node/cppgc/internal/persistent-node.h
+/usr/local/include/node/cppgc/internal/pointer-policies.h
+/usr/local/include/node/cppgc/internal/write-barrier.h
+/usr/local/include/node/cppgc/liveness-broker.h
+/usr/local/include/node/cppgc/macros.h
+/usr/local/include/node/cppgc/member.h
+/usr/local/include/node/cppgc/name-provider.h
+/usr/local/include/node/cppgc/object-size-trait.h
+/usr/local/include/node/cppgc/persistent.h
+/usr/local/include/node/cppgc/platform.h
+/usr/local/include/node/cppgc/prefinalizer.h
+/usr/local/include/node/cppgc/process-heap-statistics.h
+/usr/local/include/node/cppgc/sentinel-pointer.h
+/usr/local/include/node/cppgc/source-location.h
+/usr/local/include/node/cppgc/testing.h
+/usr/local/include/node/cppgc/trace-trait.h
+/usr/local/include/node/cppgc/type-traits.h
+/usr/local/include/node/cppgc/visitor.h
+/usr/local/include/node/js_native_api.h
+/usr/local/include/node/js_native_api_types.h
+/usr/local/include/node/libplatform/libplatform-export.h
+/usr/local/include/node/libplatform/libplatform.h
+/usr/local/include/node/libplatform/v8-tracing.h
+/usr/local/include/node/node.h
+/usr/local/include/node/node_api.h
+/usr/local/include/node/node_api_types.h
+/usr/local/include/node/node_buffer.h
+/usr/local/include/node/node_object_wrap.h
+/usr/local/include/node/node_version.h
+/usr/local/include/node/v8-array-buffer.h
+/usr/local/include/node/v8-callbacks.h
+/usr/local/include/node/v8-container.h
+/usr/local/include/node/v8-context.h
+/usr/local/include/node/v8-cppgc.h
+/usr/local/include/node/v8-data.h
+/usr/local/include/node/v8-date.h
+/usr/local/include/node/v8-debug.h
+/usr/local/include/node/v8-embedder-heap.h
+/usr/local/include/node/v8-embedder-state-scope.h
+/usr/local/include/node/v8-exception.h
+/usr/local/include/node/v8-extension.h
+/usr/local/include/node/v8-external.h
+/usr/local/include/node/v8-forward.h
+/usr/local/include/node/v8-function-callback.h
+/usr/local/include/node/v8-function.h
+/usr/local/include/node/v8-handle-base.h
+/usr/local/include/node/v8-initialization.h
+/usr/local/include/node/v8-internal.h
+/usr/local/include/node/v8-isolate.h
+/usr/local/include/node/v8-json.h
+/usr/local/include/node/v8-local-handle.h
+/usr/local/include/node/v8-locker.h
+/usr/local/include/node/v8-maybe.h
+/usr/local/include/node/v8-memory-span.h
+/usr/local/include/node/v8-message.h
+/usr/local/include/node/v8-microtask-queue.h
+/usr/local/include/node/v8-microtask.h
+/usr/local/include/node/v8-object.h
+/usr/local/include/node/v8-persistent-handle.h
+/usr/local/include/node/v8-platform.h
+/usr/local/include/node/v8-primitive-object.h
+/usr/local/include/node/v8-primitive.h
+/usr/local/include/node/v8-profiler.h
+/usr/local/include/node/v8-promise.h
+/usr/local/include/node/v8-proxy.h
+/usr/local/include/node/v8-regexp.h
+/usr/local/include/node/v8-sandbox.h
+/usr/local/include/node/v8-script.h
+/usr/local/include/node/v8-snapshot.h
+/usr/local/include/node/v8-source-location.h
+/usr/local/include/node/v8-statistics.h
+/usr/local/include/node/v8-template.h
+/usr/local/include/node/v8-traced-handle.h
+/usr/local/include/node/v8-typed-array.h
+/usr/local/include/node/v8-unwinder.h
+/usr/local/include/node/v8-value-serializer.h
+/usr/local/include/node/v8-value.h
+/usr/local/include/node/v8-version.h
+/usr/local/include/node/v8-wasm.h
+/usr/local/include/node/v8-weak-callback-info.h
+/usr/local/include/node/v8.h
+/usr/local/include/node/v8config.h
+/usr/local/share/doc/node/gdbinit
+/usr/local/share/doc/node/lldb_commands.py
+/usr/local/share/licenses/node24-24.22.3/LICENSE
+/usr/local/share/licenses/node24-24.22.3/MIT
+/usr/local/share/licenses/node24-24.22.3/catalog.mk
+/usr/local/share/man/man1/node.1.gz
+/usr/local/share/sbom/pc/node24.pc
+/usr/local/lib/perl5/5.42/ExtUtils/ParseXS/Node.pm
+/usr/local/lib/perl5/5.42/mach/CORE/regnodes.h
+/usr/local/lib/perl5/5.42/perl/man/man3/ExtUtils::ParseXS::Node.3.gz
+/usr/local/lib/perl5/site_perl/mach/5.42/sys/vnode.ph
+/usr/local/lib/python3.12/idlelib/Icons/minusnode.gif
+/usr/local/lib/python3.12/idlelib/Icons/plusnode.gif
+/usr/local/lib/python3.12/xml/dom/NodeFilter.py
+/usr/local/lib/python3.12/xml/dom/__pycache__/NodeFilter.cpython-312.opt-1.pyc
+/usr/local/lib/python3.12/xml/dom/__pycache__/NodeFilter.cpython-312.opt-2.pyc
+/usr/local/lib/python3.12/xml/dom/__pycache__/NodeFilter.cpython-312.pyc
+--- bsd port vars ---
+.    if !defined(IGNORE_MASTER_SITE_FORGEJO) && defined(USE_FORGEJO) && empty(USE_FORGEJO:Mnodefault)
+.    if !defined(IGNORE_MASTER_SITE_GITHUB) && defined(USE_GITHUB) && empty(USE_GITHUB:Mnodefault)
+.    if !default(IGNORE_MASTER_SITE_GITLAB) && defined(USE_GITLAB) && empty(USE_GITLAB:Mnodefault)
+# Find all manpages which are not compressed and are hardlinks, and only get the list of inodes concerned, for each of them compress the first one found and recreate the hardlinks for the others
+			${SORT} -u | while read inode ; do \
+				for f in $$(${FIND} $$dir -type f -inum $${inode} -print); do \
+--- distfiles dir ---
+total 3943423
+drwxr-xr-x  20 root wheel       350 Nov 29 15:08 .
+drwxr-xr-x  71 root wheel        83 Oct 24 17:43 ..
+-rw-r--r--   1 root wheel      1694 Nov 27 18:10 096a02d14cb9d3de6d55a29ec02c4dfcb7643c7f.patch
+-rw-r--r--   1 root wheel      1816 Nov 23 11:04 2022d263125a1e68e3ee66e5cf47dbc0ab851e6e.patch
+-rw-r--r--   1 root wheel       923 Nov 22 22:16 23a183b63a4c94ae7cd0f36c63ee7eb905be60fd.patch
+-rw-r--r--   1 root wheel    117136 Nov 22 22:20 250420381b1a6974798939ad7104ab1a4b9a9994.patch
+-rw-r--r--   1 root wheel      2151 Nov 29 06:22 256d04b60d80bf1190e96b0ad1e91b2174d744b1.patch
+-rw-r--r--   1 root wheel      3547 Nov 22 17:46 2bb8c6aec74bb658b9ef7b8b3c8db75f2fb6c2b5.patch
+-rw-r--r--   1 root wheel      2044 Nov 23 11:04 3495907fa11712b81db0008c9befc513e2d33d27.patch
+--- portlint ---
+/usr/local/bin/portlint
+> build · groot
+Let me check portlint and look at a reference Node.js port structure.
+[0m$ [0mssh root@10.10.11.110 "portlint --help 2>&1 | head -40; echo '---'; ls /usr/mports/devel/ 2>/dev/null | grep -iE 'node|npm|pnpm'; echo '---'; grep -rl 'npm' /usr/mports/devel/*/Makefile 2>/dev/null | head -3"
+/usr/local/bin/portlint version [unknown] calling Getopt::Std::getopts (version 1.14 [paranoid]),
+running under Perl version 5.42.3.
+
+Usage: portlint [-OPTIONS [-MORE_OPTIONS]] [--] [PROGRAM_ARG1 ...]
+
+The following single-character options are accepted:
+	With arguments: -B -M
+	Boolean (without arguments): -A -a -b -C -c -g -h -m -t -v -N -V
+
+Options may be merged together.  -- stops processing of options.
+Space is not required between options and their arguments.
+  [Now continuing due to backward compatibility and excessive paranoia.
+   See 'perldoc Getopt::Std' about $Getopt::Std::STANDARD_HELP_VERSION.]
+Makefile: No such file or directory at /usr/local/bin/portlint line 241.
+---
+node-thrift
+nodeeditor
+p5-Tree-DAG_Node
+p5-Tree-Node
+py-hatch-nodejs-version
+py-node-semver
+py-nodeenv
+---
+/usr/mports/devel/electron41/Makefile
+/usr/mports/devel/electron42/Makefile
+/usr/mports/devel/electron43/Makefile
+> build · groot
+[0m$ [0mssh root@10.10.11.110 "head -100 /usr/mports/devel/electron42/Makefile 2>/dev/null"
+PORTNAME=	electron
+DISTVERSIONPREFIX=	v
+DISTVERSION=	${ELECTRON_VER}
+PORTREVISION=	2
+PULSEMV=	16
+PULSEV=		${PULSEMV}.1
+CATEGORIES=	devel
+MASTER_SITES=	https://github.com/tagattie/FreeBSD-Electron/releases/download/v42.6.0/:chromium \
+		https://freedesktop.org/software/pulseaudio/releases/:pulseaudio
+PKGNAMESUFFIX=	${ELECTRON_VER_MAJOR}
+DISTFILES=	chromium-${CHROMIUM_VER}${EXTRACT_SUFX}.0:chromium \
+		chromium-${CHROMIUM_VER}${EXTRACT_SUFX}.1:chromium \
+		chromium-${CHROMIUM_VER}${EXTRACT_SUFX}.2:chromium \
+		pulseaudio-${PULSEV}.tar.gz:pulseaudio
+DIST_SUBDIR=	${PORTNAME}
+EXTRACT_ONLY=	${DISTFILES:C/:[^:]+$//:C/chromium-${CHROMIUM_VER}${EXTRACT_SUFX}\.[0-9]//}
+
+.if make(makesum)
+MASTER_SITES+=	https://registry.npmjs.org/@esbuild/freebsd-arm64/-/freebsd-arm64-${ESBUILD_VER}.tgz?dummy=/:esbuild_arm64 \
+		https://registry.npmjs.org/@esbuild/freebsd-x64/-/freebsd-x64-${ESBUILD_VER}.tgz?dummy=/:esbuild_x64
+DISTFILES+=	esbuild-freebsd-arm64-${ESBUILD_VER}.tgz:esbuild_arm64 \
+		esbuild-freebsd-x64-${ESBUILD_VER}.tgz:esbuild_x64
+.else
+MASTER_SITES+=	https://registry.npmjs.org/@esbuild/freebsd-${GO_ARCH}/-/freebsd-${GO_ARCH}-${ESBUILD_VER}.tgz?dummy=/:esbuild_${GO_ARCH}
+DISTFILES+=	esbuild-freebsd-${GO_ARCH}-${ESBUILD_VER}.tgz:esbuild_${GO_ARCH}
+.endif
+
+MAINTAINER=	tagattie@FreeBSD.org
+COMMENT=	Build cross-platform desktop apps with JavaScript, HTML, and CSS
+WWW=		https://electronjs.org/
+
+LICENSE=	BSD3CLAUSE LGPL21 MPL11 MIT
+LICENSE_COMB=	multi
+LICENSE_FILE=	${WRKSRC}/electron/LICENSE
+
+DEPRECATED=	EOLed upstream, switch to newer version
+EXPIRATION_DATE=2026-12-31
+
+BROKEN_i386=	fetch fails: node process stalls during fetch phase and eats up all CPUs
+ONLY_FOR_ARCHS=	aarch64 amd64 i386
+
+FETCH_DEPENDS=	git:devel/git \
+		npm${NODEJS_SUFFIX}>0:www/npm${NODEJS_SUFFIX}
+PATCH_DEPENDS=	git:devel/git \
+		jq:textproc/jq
+BUILD_DEPENDS=	gperf:devel/gperf \
+		bindgen:devel/rust-bindgen-cli \
+		yasm:devel/yasm \
+		${LOCALBASE}/libdata/pkgconfig/dri.pc:graphics/mesa-libs \
+		${LOCALBASE}/include/linux/videodev2.h:multimedia/v4l_compat \
+		node${NODEJS_VERSION}>0:www/node${NODEJS_VERSION} \
+		npm${NODEJS_SUFFIX}>0:www/npm${NODEJS_SUFFIX}
+LIB_DEPENDS=	libatk-bridge-2.0.so:accessibility/at-spi2-core \
+		libatspi.so:accessibility/at-spi2-core \
+		libFLAC.so:audio/flac \
+		libopus.so:audio/opus \
+		libdbus-1.so:devel/dbus \
+		libepoll-shim.so:devel/libepoll-shim \
+		libevent.so:devel/libevent \
+		libffi.so:devel/libffi \
+		libnotify.so:devel/libnotify \
+		libpci.so:devel/libpci \
+		libnspr4.so:devel/nspr \
+		libre2.so:devel/re2 \
+		libdrm.so:graphics/libdrm \
+		libpng.so:graphics/png \
+		libwayland-client.so:graphics/wayland \
+		libwebp.so:graphics/webp \
+		libdav1d.so:multimedia/dav1d \
+		libva.so:multimedia/libva \
+		libopenh264.so:multimedia/openh264 \
+		libfreetype.so:print/freetype2 \
+		libharfbuzz.so:print/harfbuzz \
+		libsecret-1.so:security/libsecret \
+		libnss3.so:security/nss \
+		libexpat.so:textproc/expat2 \
+		libxkbcommon.so:x11/libxkbcommon \
+		libxshmfence.so:x11/libxshmfence \
+		libfontconfig.so:x11-fonts/fontconfig
+RUN_DEPENDS=	xdg-open:devel/xdg-utils
+TEST_DEPENDS=	git:devel/git \
+		${PYTHON_PKGNAMEPREFIX}python-dbusmock>0:devel/py-python-dbusmock@${PY_FLAVOR} \
+		sentry-cli:devel/sentry-cli
+
+USES=		bison cargo compiler:c++17-lang cpe display:test gettext-tools \
+		gl gmake gnome iconv:wchar_t jpeg localbase:ldflags ninja \
+		nodejs:24,build npm:yarn4 pkgconfig python:build,test qt:5 \
+		shebangfix tar:xz xorg
+
+CPE_VENDOR=	electronjs
+USE_GITHUB=	nodefault
+GH_TUPLE=	electron:electron:${DISTVERSIONFULL}:electron \
+		nodejs:node:v${NODE_VER}:node \
+		nodejs:nan:${NAN_VER}:nan \
+		Squirrel:Squirrel.Mac:${SQUIRREL_MAC_VER}:squirrel_mac \
+		ReactiveCocoa:ReactiveObjC:${REACTIVEOBJC_VER}:reactiveobjc \
+		Mantle:Mantle:${MANTLE_VER}:mantle \
+		EngFlow:reclient-configs:${ENGFLOW_RECLIENT_CONFIGS_VER}:reclient_configs \
+		rollup:rollup:v${ROLLUP_VER}:rollup
+USE_GL=		gbm gl glesv2
+> build · groot
+Let me check the nodejs framework and find a simpler Node.js port.
+[0m$ [0mssh root@10.10.11.110 "ls /usr/mports/Mk/*.mk 2>/dev/null | grep -iE 'nodejs|npm|node'; echo '---'; grep -l 'nodejs' /usr/mports/Mk/*.mk 2>/dev/null; echo '---nodejs vars---'; grep -iE 'NODEJS|nodejs' /usr/mports/Mk/bsd.port.mk 2>/dev/null | head -20"
+---
+/usr/mports/Mk/bsd.gecko.mk
+---nodejs vars---

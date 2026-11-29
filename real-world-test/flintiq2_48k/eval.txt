@@ -1,0 +1,11 @@
+Flint IQ2_XXS at 48k (router alias Flint-40B:48K), 459 s, rc=0.
+
+The first launch failed because the configured model name
+Flint-40B:IQ2_XXS-48k was not exposed by the router; the alias was corrected
+to Flint-40B:48K and the run repeated.
+
+The repeated run loaded the agent-loop skill, printed the goal and the next
+action, then made no tool call and exited. No files in
+/usr/mports/www/typerelay.
+
+Verdict: no result. 0/10.
