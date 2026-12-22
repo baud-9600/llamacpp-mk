@@ -5,8 +5,9 @@ llama.cpp on a Tesla P100-PCIE-16GB.
 
 This tree is upstream llama.cpp at `c74c71a6` (2026-11-22) plus the 9 patches
 from [prototux/llamacpp-inkling2mini](https://github.com/prototux/llamacpp-inkling2mini)
-and one local patch that enables CUDA graphs on sm_60. The same binary serves
-Groot, Inkling 2 Mini and Flint from a single models.ini.
+and one local patch that enables CUDA graphs on sm_60. This branch serves
+Groot; the other models live on their own p100-<model> branches with their
+presets and measurements.
 
 The previous stack (sbendhiba v1.0.0 + 79 Pascal patches) is not part of this
 repo. It decoded Groot 18 % faster but cannot load Inkling or Flint.
@@ -19,21 +20,9 @@ Linuxulator (Rocky 9 userland, CUDA 12.6.3).
 | model | quant | size | context | decode | prefill |
 |---|---|---:|---:|---:|---:|
 | Groot-19B-A3B | Q4_K_M | 11.1 GB | 262k, q8_0 KV | 35-48 t/s | 615 t/s |
-| Inkling 2 Mini | Q4_0 | 13.9 GB | 32k, q4_0 KV | **32 t/s** | 341 t/s |
-| Inkling 2 Mini | IQ4_NL | 17.6 GB | 8k, 4 CPU blocks | 3-4 t/s | - |
-| Flint 39.8B | IQ3_XXS | 14.5 GB | 48k, q4_0 KV | **37-39 t/s** | 389 t/s |
-| Flint 39.8B | IQ2_XXS | 11.9 GB | 128k, q8_0 KV | 31-41 t/s | - |
 
 Long context: Groot needle test passed at 10k, 25k, 30k and 100k tokens with
-`-c 262144`; Inkling passed at 15k and 27k with 32k context.
-
-Flint context ladder with 16 GB: IQ3_XXS + `q4_0` KV reaches 24k/32k/48k at
-14.22/14.30/14.46 GB and 38.8/37.8/37.4 t/s decode; IQ2_XXS + `q8_0` KV reaches
-64k/128k at 12.64/13.73 GB and 31.0/41.2 t/s. The 48k and 128k presets are in
-`p100/models.ini`; `Flint-40B:IQ2_XXS-48k` is the controlled pair for the
-IQ3/IQ2 quant test. The ladder script is `p100/bench/flint-ctx.sh`. A second
-P100 is not needed for context size; it would only buy a larger quant
-(IQ4/IQ5) at long context.
+`-c 262144`.
 
 ## Why this is fast on Pascal
 
@@ -42,8 +31,9 @@ of 250 W. Two things matter:
 
 - **CUDA graphs.** Upstream disables them for compute capability below 7.5.
   The one-line change in `patches/0010-cuda-graphs-sm60.patch` removes that gate
-  (the idea is upstream PR #27721, which only enables sm_61). Inkling went from
-  9.2 to 32 t/s, Flint from 10.9 to 41 t/s.
+  (the idea is upstream PR #27721, which only enables sm_61). With the gate
+  removed, Inkling went from 9.2 to 32 t/s and Flint from 10.9 to 41 t/s
+  (see p100-inkling and p100-flint).
 - **Fused Inkling glue kernels** from prototux patch 0003 (realugbun's work) and
   patch 0007 (maskless attention, q4 KV).
 
@@ -90,7 +80,7 @@ FreeBSD driver); `LD_PRELOAD` it for every run.
 
 ## Server setup
 
-`p100/models.ini` holds every model and its flags. The router loads one model at
+`p100/models.ini` holds the model preset and its flags. The router loads one model at
 a time (`--models-max 1`) and unloads the previous one on switch.
 
 ```sh
@@ -128,7 +118,6 @@ port 9835.
   cut for the 48-layer Qwen3.6 layout.
 - **Two P100s**: only useful for models that do not fit one card; Groot already
   fits and does not get faster.
-- **Flint without graphs**: 10.5 t/s, launch-bound like Inkling.
 
 ## Real-world test
 
