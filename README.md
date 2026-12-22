@@ -15,6 +15,23 @@ run.
 Branch `mi50-mk`, 2026-11-28. Not a fork of llama.cpp. The gfx906 forks are
 external and not vendored; each carries its own license and authorship.
 
+## Branches
+
+The repo keeps one branch per model: each branch adds the model's presets
+to `p100/models.ini` and its measurements to the README. The build (the
+pinned upstream commit plus `patches/`) is shared; `p100-qwen4` adds its
+own `7a4bee9` build on top.
+
+| branch | serves |
+|---|---|
+| `p100-groot` | Groot 19B-A3B (default branch) |
+| `p100-inkling` | Groot, Inkling 2 Mini |
+| `p100-flint` | Groot, Flint 39.8B |
+| `p100-bienenelfe` | Groot, Bienenelfe Mini and 1.1 |
+| `p100-nemochonk` | Groot, Mistral 5 Nano (NemoChonk) |
+| `p100-qwen4` | Groot, Qwen4-35B-A3B |
+| `mi50-mk` | AMD MI50 (32 GB) research notes, untested |
+
 ## Hardware
 
 | | Instinct MI50 32 GB | Tesla P100 16 GB |
