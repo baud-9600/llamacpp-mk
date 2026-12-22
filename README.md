@@ -9,7 +9,7 @@ and FreeBSD has no ROCm at all.
 This is a research note, not a tested build. There is no MI50 in this
 repository, no MI50 source tree and no MI50 binary. The numbers below are from
 the cited community reports and were not reproduced here. The P100 column is
-from `p100-mk` in this repository and from a separate October 2026 llama.cpp
+from `p100-groot` in this repository and from a separate October 2026 llama.cpp
 run.
 
 Branch `mi50-mk`, 2026-11-28. Not a fork of llama.cpp. The gfx906 forks are
@@ -49,8 +49,8 @@ this is not a controlled A/B.
 | MI50 32 GB | Llama 2 7B | Q4_0 | ROCm | 1040.6 | 87.4 | llama.cpp #15021 |
 | P100 16 GB | Qwen3 8B | Q4_K_M | CUDA 12.8 | 683 | 38.4 | ComputingForGeeks |
 | P100 16 GB | gpt-oss-20b | MXFP4 | CUDA 12.8 | 524 | 65.2 | ComputingForGeeks |
-| P100 16 GB | Groot 19B-A3B | Q4_K_M, 262k | CUDA 12.6, graphs | - | 35-48 | `p100-mk` |
-| P100 16 GB | Flint 40B-A2.5B | IQ3_XXS, 48k | CUDA 12.6, graphs | - | 37-39 | `p100-mk` |
+| P100 16 GB | Groot 19B-A3B | Q4_K_M, 262k | CUDA 12.6, graphs | - | 35-48 | `p100-groot` |
+| P100 16 GB | Flint 40B-A2.5B | IQ3_XXS, 48k | CUDA 12.6, graphs | - | 37-39 | `p100-flint` |
 
 The MI50 rows use different models and contexts. The comparable points:
 
@@ -218,7 +218,7 @@ The MI50 wins on capacity and bandwidth, and on Linux it wins on throughput
 once a gfx906 fork is used. On FreeBSD it wins only on capacity; the CUDA P100
 is faster per watt and far less work to operate.
 
-For the models in `p100-mk`: Groot 19B-A3B Q4 (11 GB) fits both cards. Flint is
+For the P100 models: Groot 19B-A3B Q4 (11 GB) fits both cards. Flint is
 the interesting case; see the next section. The MI50 would allow higher quants
 and longer KV, but only through a second Vulkan server. It is not a drop-in
 replacement for `p100_llama`.
@@ -306,7 +306,7 @@ atomics. Dell does not list the MI50, so test with a return option.
 
 ## Sources
 
-- [p100-mk README and Flint numbers](https://github.com/baud-9600/llamacpp-mk/blob/p100-mk/README.md)
+- [p100-groot README](https://github.com/baud-9600/llamacpp-mk/blob/p100-groot/README.md) and [p100-flint README](https://github.com/baud-9600/llamacpp-mk/blob/p100-flint/README.md)
 - [Dell R730 GPU installation guidelines](https://www.dell.com/support/manuals/en-us/poweredge-r730/r730_ompublication/gpu-card-installation-guidelines)
 - [Dell R730 GPU enablement kit notes](https://maxdoubin.com/blog/dell-r730-gpu-enablement-kit)
 - [TechPowerUp: Radeon Instinct MI50](https://www.techpowerup.com/gpu-specs/radeon-instinct-mi50.c3335)
