@@ -25,7 +25,7 @@ host=${p100_llama_host:-0.0.0.0}
 lib=/compat/linux/usr/lib64:/compat/linux/usr/local/cuda-12.6/lib64
 preload=/compat/linux/root/dummy-uvm.so
 # Extra env for the router (empty by default; the proto build needs no flags).
-env_extra=${p100_llama_env:-}
+env_extra="${p100_llama_env:-GGML_CUDA_GRAPH_CHUNK_SIZE=0}"
 models_max=${p100_llama_models_max:-1}
 
 enabled() {

@@ -6,11 +6,29 @@ llama.cpp on a Tesla P100-PCIE-16GB.
 This tree is upstream llama.cpp at `c74c71a6` (2026-11-22) plus the 9 patches
 from [prototux/llamacpp-inkling2mini](https://github.com/prototux/llamacpp-inkling2mini)
 and one local patch that enables CUDA graphs on sm_60. This branch serves
-Groot; the other models live on their own p100-<model> branches with their
-presets and measurements.
+Groot on the base build and Qwen4 on its own: upstream `7a4bee9`
+with the sm_60 CUDA-graphs change and a CUDA FA stub
+(`scripts/build-qwen4.sh`), OpenMP and CUDA flash attention disabled.
 
 The previous stack (sbendhiba v1.0.0 + 79 Pascal patches) is not part of this
 repo. It decoded Groot 18 % faster but cannot load Inkling or Flint.
+
+## Branches
+
+The repo keeps one branch per model: each branch adds the model's presets
+to `p100/models.ini` and its measurements to the README. The build (the
+pinned upstream commit plus `patches/`) is shared; `p100-qwen4` adds its
+own `7a4bee9` build on top.
+
+| branch | serves |
+|---|---|
+| `p100-groot` | Groot 19B-A3B (default branch) |
+| `p100-inkling` | Groot, Inkling 2 Mini |
+| `p100-flint` | Groot, Flint 39.8B |
+| `p100-bienenelfe` | Groot, Bienenelfe Mini and 1.1 |
+| `p100-nemochonk` | Groot, Mistral 5 Nano (NemoChonk) |
+| `p100-qwen4` | Groot, Qwen4-35B-A3B |
+| `mi50-mk` | AMD MI50 (32 GB) research notes, untested |
 
 ## Measured on the P100
 
@@ -20,9 +38,64 @@ Linuxulator (Rocky 9 userland, CUDA 12.6.3).
 | model | quant | size | context | decode | prefill |
 |---|---|---:|---:|---:|---:|
 | Groot-19B-A3B | Q4_K_M | 11.1 GB | 262k, q8_0 KV | 35-48 t/s | 615 t/s |
+| Qwen4-35B-A3B | IQ4_XS, PLE Q2_0 | 24.5 GiB | 16k, 12 CPU MoE, ub 512 | **8.4-8.9 t/s** | 340-450 t/s |
 
 Long context: Groot needle test passed at 10k, 25k, 30k and 100k tokens with
 `-c 262144`.
+
+## Qwen4-35B-A3B
+
+`Qwen4-35B-A3B` (`qwen4exp`, 56.38 B total, 3 B active, 40 blocks, 256 experts,
+8 used) uses the 26.3 GB `qwen4-35b-a3b-ple-q2_0.gguf` quant. The 5.5 GB
+`per_layer_token_embd` table and 12 of 40 expert blocks stay on the CPU; the
+remaining weights use about 14.2 GiB VRAM at 16k context. The served router
+uses `scripts/build-qwen4.sh` (upstream `7a4bee9`, CUDA arch 60,
+`GGML_OPENMP=OFF`, `GGML_CUDA_FA=OFF`, sm_60 CUDA graphs, FA stub) and launches
+with `GGML_CUDA_GRAPH_CHUNK_SIZE=0`:
+
+```sh
+GGML_CUDA_GRAPH_CHUNK_SIZE=0 llama-server \
+    -m /models/qwen4-p100/qwen4-35b-a3b-ple-q2_0.gguf \
+    -ngl 99 --n-cpu-moe 12 -ot per_layer_token_embd=CPU \
+    -lm none -lzm off -fa off -b 1024 -ub 512 -c 16384 -np 1 -t 8 \
+    --host 0.0.0.0 --port 9931
+```
+
+Re-measured on 2026-12-22 on srv01 (host process, 8 threads, 48 logical CPUs
+visible), the router answered `"P100 Qwen4 OK"` and `"Qwen4 works."` through
+OpenCode:
+
+```
+decode:      8.4-8.9 t/s (16k context, 12 CPU MoE, ub 512)
+prompt eval: 340-450 t/s (2.2k-12k token prompts)
+VRAM:        15,063 MiB at load, 16,006 MiB stable after 10 prompts up to 12k
+```
+
+The original `--n-cpu-moe 11 -b 2048 -ub 1024 -c 16384` preset passed short
+prompts but crashed with `CUDA error: out of memory` in `cudaGraphInstantiate`
+when OpenCode sent several variable-length prompts within the 10 s CUDA-graph
+cache window. The default chunked CUDA graph cache grew VRAM from 15.0 to
+16.25 GiB and then failed. Moving to `-ub 512`, freeing one more CPU MoE layer,
+and capturing each graph as one chunk (`GGML_CUDA_GRAPH_CHUNK_SIZE=0`) keeps
+VRAM flat at 16,006 MiB across 10 prompts (2k-12k tokens) and leaves about
+378 MiB free.
+
+Decode is CPU-MoE-bound on this host: `nvidia-smi` showed 22-23 % GPU
+utilization and the process used 8-10 cores at 1.6-1.8 GHz. Pinning to one
+NUMA node hurt (7.3-7.4 t/s), `-t 24` regressed to 5.7 t/s, `-t 1` fell to
+2.9 t/s, and `-t 8`/`-t 12` were equal. OpenMP on/off made no material
+difference; `--no-host` and `GGML_CUDA_NO_PINNED=1` were neutral. On the loaded
+host, running the same router inside the 8-logical-CPU jail cpuset gave only
+0.6 t/s, so the 9931 router currently runs as a host process. Widen the jail or
+keep the host placement for this model.
+
+The reference LUT build from `/compat/linux/root/qwen4-p100` (O3, CUDA graphs
+enabled, `GGML_CUDA_NO_SM60_LUT_Q4K=1` mandatory) measured 9.5-10.1 t/s raw at
+its 8k-context config, vs 8.6-9.4 t/s from the master build. The 5-10 % gap did
+not justify a second binary that cannot serve the other router models, so the
+branch keeps master. The old jail-only `-t 4` run measured 4.05 t/s (`tg16`
+5.26 t/s); the larger figure comes from host CPU placement and 8 threads, not
+the LUT patches.
 
 ## Why this is fast on Pascal
 
@@ -84,8 +157,8 @@ FreeBSD driver); `LD_PRELOAD` it for every run.
 a time (`--models-max 1`) and unloads the previous one on switch.
 
 ```sh
-llama-server --models-preset /models/models.ini --models-max 1 \
-    --jinja --no-webui --host 0.0.0.0 --port 9931
+GGML_CUDA_GRAPH_CHUNK_SIZE=0 llama-server --models-preset /models/models.ini \
+    --models-max 1 --jinja --no-webui --host 0.0.0.0 --port 9931
 ```
 
 `p100/p100_llama` is the rc.d unit, `p100/p100_fanctl` plus `p100/fanctl.sh` drive
@@ -98,6 +171,7 @@ port 9835.
 | patch | content |
 |---|---|
 | `0010-cuda-graphs-sm60.patch` | enable CUDA graphs below Volta (this repo) |
+| `0011-qwen4-tokenizer-pre-type.patch` | map the Qwen4 tokenizer pre-type to Qwen 3.5 with `ignore_merges` (this repo) |
 | 0001 prototux | CUDA flash attention with Inkling's indexed relative-position bias |
 | 0002, 0006 | DSpark speculative decoding for Inkling |
 | 0003 | fused Inkling glue kernels (realugbun) |
