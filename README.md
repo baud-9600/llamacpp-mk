@@ -119,13 +119,6 @@ port 9835.
 - **Two P100s**: only useful for models that do not fit one card; Groot already
   fits and does not get faster.
 
-## Real-world test
-
-Four local models (Groot, Inkling 2 Mini, Flint IQ3, Flint IQ2) are asked to
-write a FreeBSD port for the TypeRelay server and package it on a prepared
-FreeBSD host. Each gets one hour. Prompt, setup and results:
-[real-world-test/](real-world-test/README.md).
-
 ## License
 
 The llama.cpp tree keeps its MIT license. The patches carry their upstream
