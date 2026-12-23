@@ -5,9 +5,10 @@
 # or from a local nvidia-smi, then drives the chassis fans over IPMI.
 #
 # Day: linear duty curve over the GPU temperature.
-# Night: duty is capped (default 20 %) so the server stays quiet in a bedroom;
-#        the cap is lifted above a safety temperature, and at panic temp the
-#        fans go to 100 % regardless of the time.
+# Night: idle duty stays at the night cap (default 10 %); a busy GPU (>= 10 %
+#        load) raises the night cap to 25 %, a warm GPU (>= 80 C) raises it to
+#        50 %, and the night cap never exceeds 50 %. Daytime keeps the full
+#        curve and the panic temperature.
 #
 # Dell R730 raw IPMI commands (manual mode):
 #   0x30 0x30 0x01 0x00            manual fan control
@@ -25,6 +26,10 @@
 #   --idrac-pass-file FILE        also via IDRAC_PASS_FILE
 #   --max-duty N                  day cap in percent (default 100)
 #   --night-max N                 night cap in percent (default 10)
+#   --night-high-duty N           night cap when warm (default 50)
+#   --night-load-duty N           night cap when busy (default 25)
+#   --night-high-temp N           warm threshold in C (default 80)
+#   --night-high-load N           load threshold in percent (default 10)
 #   --night-start H               default 22
 #   --night-end H                 default 7
 #   --min-duty N                  default 8
@@ -50,6 +55,10 @@ IDRAC_USER=${IDRAC_USER:-root}
 PASS_FILE=${IDRAC_PASS_FILE:-}
 MAX_DUTY=100
 NIGHT_MAX=10
+NIGHT_HIGH_DUTY=50
+NIGHT_LOAD_DUTY=25
+NIGHT_HIGH_TEMP=80
+NIGHT_HIGH_LOAD=10
 NIGHT_START=22
 NIGHT_END=7
 MIN_DUTY=8
@@ -87,6 +96,10 @@ while [ $# -gt 0 ]; do
         --idrac-pass-file|-f) need_value "$@"; PASS_FILE=$2; shift 2 ;;
         --max-duty) need_value "$@"; MAX_DUTY=$2; shift 2 ;;
         --night-max) need_value "$@"; NIGHT_MAX=$2; shift 2 ;;
+        --night-high-duty) need_value "$@"; NIGHT_HIGH_DUTY=$2; shift 2 ;;
+        --night-load-duty) need_value "$@"; NIGHT_LOAD_DUTY=$2; shift 2 ;;
+        --night-high-temp) need_value "$@"; NIGHT_HIGH_TEMP=$2; shift 2 ;;
+        --night-high-load) need_value "$@"; NIGHT_HIGH_LOAD=$2; shift 2 ;;
         --night-start) need_value "$@"; NIGHT_START=$2; shift 2 ;;
         --night-end) need_value "$@"; NIGHT_END=$2; shift 2 ;;
         --min-duty) need_value "$@"; MIN_DUTY=$2; shift 2 ;;
@@ -203,6 +216,10 @@ is_night() {
     fi
 }
 
+gpu_load() {
+    nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc '0-9'
+}
+
 compute_duty() {
     # $1 temperature, $2 day|night
     awk -v t="$1" -v mode="$2" -v daymax="$MAX_DUTY" -v nightmax="$NIGHT_MAX" \
@@ -224,10 +241,6 @@ compute_duty() {
         cap = (mode == "night") ? nightmax : daymax
         if (t >= panic) { base = 100; cap = 100 }
         duty = (base < cap) ? base : cap
-        if (mode == "night" && t > safenight) {
-            s = base * 0.6
-            if (s > duty) duty = s
-        }
         if (duty < mind) duty = mind
         printf "%d\n", duty + 0.5
     }'
@@ -299,6 +312,16 @@ while :; do
 
         if is_night; then mode=night; else mode=day; fi
         duty=$(compute_duty "$temp" "$mode")
+        night_floor=$NIGHT_MAX
+        if [ "$mode" = night ]; then
+            load=$(gpu_load 2>/dev/null || true)
+            load=${load:-0}
+            night_floor=$(awk -v t="$temp" -v l="$load" -v tt="$NIGHT_HIGH_TEMP" \
+                -v lt="$NIGHT_HIGH_LOAD" -v high="$NIGHT_HIGH_DUTY" -v load="$NIGHT_LOAD_DUTY" -v low="$NIGHT_MAX" \
+                'BEGIN { f = (l >= lt) ? load : low; if (t >= tt && high > f) f = high; if (f < low) f = low; print f }')
+            if [ "$duty" -gt "$night_floor" ] && [ "$temp" -lt "$PANIC_TEMP" ]; then duty=$night_floor; fi
+            if [ "$duty" -gt "$NIGHT_HIGH_DUTY" ]; then duty=$NIGHT_HIGH_DUTY; fi
+        fi
         cpu=$(cpu_temp)
         if [ "${cpu:-0}" -gt 0 ]; then
             cduty=$(compute_cpu_duty "$cpu")
