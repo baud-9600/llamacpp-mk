@@ -209,9 +209,11 @@ Decode on a P100 is not bandwidth-bound but launch-bound: the GPU sits at
 
 MTP is not worth it on the P100 after CUDA graphs: the draft head costs more
 than it saves (acceptance 0.66 for Groot, 0.48 at n=4). Strata and Maya were
-not adopted here: their documented target is newer NVIDIA compute capability
-(Maya requires compute capability 7.0+ and calls Pascal experimental; Strata
-ships its own packs) and the jail has no FreeBSD package for either.
+reviewed but not run on the P100: Strata lists older Pascal GPUs and ships
+separate engine bundles and repacked model packs; Maya requires compute
+capability 7.0+ and calls Pascal experimental. Neither has a FreeBSD package
+or a tested sm_60 path in this jail, so the consolidated router stays on
+llama.cpp.
 
 ## Quick start (FreeBSD jail)
 
