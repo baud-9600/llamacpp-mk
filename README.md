@@ -195,10 +195,13 @@ GGML_CUDA_GRAPH_CHUNK_SIZE=0 llama-server --models-preset /models/models.ini \
     --models-max 1 --jinja --no-webui --host 0.0.0.0 --port 9931
 ```
 
-`p100/p100_llama` is the rc.d unit, `p100/p100_fanctl` plus `p100/fanctl.sh` drive
-the R730 chassis fans from the GPU temperature (10 % at night, day curve, BMC
-temperatures included), and `p100/nvidia_gpu_exporter` exposes the GPU metrics on
-port 9835.
+`p100/p100_llama` is the rc.d unit and `p100/nvidia_gpu_exporter` exposes the GPU
+metrics on port 9835. The jail now uses the adapted Dell R730 fan controller and
+dashboard from [baud-9600/Dell-r730-GPU-Temp](https://github.com/baud-9600/Dell-r730-GPU-Temp)
+with local IPMI (`/dev/ipmi0`, no iDRAC network), 20-50 % chassis duty curve,
+SQLite history and a Flask dashboard on port 8090. `p100/fanctl.sh` remains as the
+earlier lightweight night-aware controller (night idle 10 %, 25 % under GPU load,
+max 50 % when warm).
 
 ## Patches
 
