@@ -6,9 +6,10 @@ llama.cpp on a Tesla P100-PCIE-16GB.
 This tree is upstream llama.cpp at `c74c71a6` (2026-11-22) plus the 9 patches
 from [prototux/llamacpp-inkling2mini](https://github.com/prototux/llamacpp-inkling2mini)
 and one local patch that enables CUDA graphs on sm_60. This branch serves
-Groot on the base build and Qwen4 on its own: upstream `7a4bee9`
-with the sm_60 CUDA-graphs change and a CUDA FA stub
-(`scripts/build-qwen4.sh`), OpenMP and CUDA flash attention disabled.
+Groot on the base build and Qwen4, Groot and Metis Hybrid 27B on its own:
+upstream `7a4bee9` with the sm_60 CUDA-graphs change and full CUDA
+FlashAttention for q4_0, q8_0 and f16 KV (`scripts/build-qwen4.sh`),
+OpenMP disabled.
 
 The previous stack (sbendhiba v1.0.0 + 79 Pascal patches) is not part of this
 repo. It decoded Groot 18 % faster but cannot load Inkling or Flint.
@@ -27,7 +28,7 @@ own `7a4bee9` build on top.
 | `p100-flint` | Groot, Flint 39.8B |
 | `p100-bienenelfe` | Groot, Bienenelfe Mini and 1.1 |
 | `p100-nemochonk` | Groot, Mistral 5 Nano (NemoChonk) |
-| `p100-qwen4` | Groot, Qwen4-35B-A3B |
+| `p100-qwen4` | Groot, Qwen4-35B-A3B, Metis Hybrid 27B |
 | `mi50-mk` | AMD MI50 (32 GB) research notes, untested |
 
 ## Measured on the P100
@@ -37,8 +38,9 @@ Linuxulator (Rocky 9 userland, CUDA 12.6.3).
 
 | model | quant | size | context | decode | prefill |
 |---|---|---:|---:|---:|---:|
-| Groot-19B-A3B | Q4_K_M | 11.1 GB | 262k, q8_0 KV | 35-48 t/s | 615 t/s |
-| Qwen4-35B-A3B | IQ4_XS, PLE Q2_0 | 24.5 GiB | 16k, 12 CPU MoE, ub 512 | **8.4-8.9 t/s** | 340-450 t/s |
+| Groot-19B-A3B | Q4_K_M | 11.1 GB | 262k, q8_0 KV | 40.6 t/s | 587 t/s |
+| Qwen4-35B-A3B | IQ4_XS, PLE Q2_0 | 24.5 GiB | 16k, 12 CPU MoE, ub 512 | 0.44-8.9 t/s | 253-450 t/s |
+| Metis Hybrid 27B | UD-Q2_K_XL + LoRA | 9.3 GiB | 262k, q4_0 KV | 9.6 t/s | 9-14 t/s (short prompts) |
 
 Long context: Groot needle test passed at 10k, 25k, 30k and 100k tokens with
 `-c 262144`.
@@ -50,8 +52,8 @@ Long context: Groot needle test passed at 10k, 25k, 30k and 100k tokens with
 `per_layer_token_embd` table and 12 of 40 expert blocks stay on the CPU; the
 remaining weights use about 14.2 GiB VRAM at 16k context. The served router
 uses `scripts/build-qwen4.sh` (upstream `7a4bee9`, CUDA arch 60,
-`GGML_OPENMP=OFF`, `GGML_CUDA_FA=OFF`, sm_60 CUDA graphs, FA stub) and launches
-with `GGML_CUDA_GRAPH_CHUNK_SIZE=0`:
+`GGML_OPENMP=OFF`, `GGML_CUDA_FA=ON` with q4_0/q8_0/f16 KV, sm_60 CUDA
+graphs) and launches with `GGML_CUDA_GRAPH_CHUNK_SIZE=0`:
 
 ```sh
 GGML_CUDA_GRAPH_CHUNK_SIZE=0 llama-server \
@@ -96,6 +98,38 @@ not justify a second binary that cannot serve the other router models, so the
 branch keeps master. The old jail-only `-t 4` run measured 4.05 t/s (`tg16`
 5.26 t/s); the larger figure comes from host CPU placement and 8 threads, not
 the LUT patches.
+
+## Metis Hybrid 27B
+
+Metis Hybrid 27B (GreenPT) is a rank-16 PEFT LoRA adapter on
+`Qwen/Qwen3.8-27B` (arch `qwen35`, 65 blocks, 262k context). The adapter was
+converted to a 159 MB GGUF LoRA with llama.cpp `convert_lora_to_gguf.py` at
+`7a4bee9` after skipping the three trained token-adapter rows (only needed
+for the separate pointer decision head; they do not affect chat). The base is
+`/catalogue/Qwen3.8-27B-UD-Q2_K_XL.gguf` (9.95 GB) and the adapter is
+`/catalogue/metis-hybrid-27b-lora.gguf`.
+
+```sh
+llama-server -m /catalogue/Qwen3.8-27B-UD-Q2_K_XL.gguf \
+    --lora /catalogue/metis-hybrid-27b-lora.gguf \
+    -ngl 99 -c 262144 -ctk q4_0 -ctv q4_0 -fa on \
+    -b 2048 -ub 512 -t 8 -np 1 -lm none -lzm off \
+    --host 0.0.0.0 --port 9931
+```
+
+Measured on 2026-12-23 on srv01 (8 threads, 262k context, 14.7-15.8 GiB VRAM):
+
+```
+decode:      9.57 t/s (35-token answer)
+prompt eval: 8.7 t/s (39-token prompt); 14.2 t/s (57-token prompt)
+VRAM:        14,652 MiB via the router
+```
+
+`-fa on` is required for quantized V cache; the scheduler reports
+`Flash Attention over K/V rows is not supported, set to disabled` for this
+hybrid model and falls back to plain attention. The router preset uses
+`lora = /catalogue/metis-hybrid-27b-lora.gguf` and answers basic math
+(`17*23` -> `391`).
 
 ## Why this is fast on Pascal
 
@@ -172,6 +206,7 @@ port 9835.
 |---|---|
 | `0010-cuda-graphs-sm60.patch` | enable CUDA graphs below Volta (this repo) |
 | `0011-qwen4-tokenizer-pre-type.patch` | map the Qwen4 tokenizer pre-type to Qwen 3.5 with `ignore_merges` (this repo) |
+| `patches/qwen4/0001-cuda-graphs-sm60.patch` | enable sm_60 CUDA graphs on the 7a4bee9 tree |
 | 0001 prototux | CUDA flash attention with Inkling's indexed relative-position bias |
 | 0002, 0006 | DSpark speculative decoding for Inkling |
 | 0003 | fused Inkling glue kernels (realugbun) |
