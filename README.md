@@ -208,11 +208,41 @@ Decode on a P100 is not bandwidth-bound but launch-bound: the GPU sits at
   smaller MoE models on the 8-logical-CPU jail cpuset.
 
 MTP is not worth it on the P100 after CUDA graphs: the draft head costs more
-than it saves (acceptance 0.66 for Groot, 0.48 at n=4). Strata and Maya were
-reviewed but not run on the P100: Strata lists older Pascal GPUs and ships
-separate engine bundles and repacked model packs; Maya requires compute
-capability 7.0+ and calls Pascal experimental. Neither has a FreeBSD package
-or a tested sm_60 path in this jail, so the consolidated router stays on
+than it saves (acceptance 0.66 for Groot, 0.48 at n=4).
+
+## Strata P100 experiment (2026-12-24)
+
+Strata is usable on the P100 through Linuxulator and keeps the consolidated
+llama.cpp router as the default. The P100 snapshot under
+`/catalogue/P100-Strata/engine/qwen4` was built with
+`-DCMAKE_CUDA_ARCHITECTURES=60 -DSTRATA_EXPERIMENTAL_SM60=ON
+-DSTRATA_GEOMETRY=q4_lite` (binary `strata 0.1.73`) and served by the bundled
+FreeBSD Python `server.py` with `backend: cuda`, `LD_PRELOAD=/root/dummy-uvm.so`
+and DFlash2 (`--spec 8 --draft-conf 0.45`). Qwen4 ran at `--max-context
+262144 --kv int8 --kv-resident 20480 --ple-io ram --vram-reserve-mib 448`
+with 15.8 GiB VRAM and about 16 GiB experts in RAM.
+
+Measured 2026-12-24 on srv01 (same 8-logical-CPU jail cpuset):
+
+| Model / pack | Prompt | Decode | Notes |
+| --- | --- | --- | --- |
+| Existing Qwen4 pack + engram IQ4_NL | 44 tokens, 300 generated | 52.5 t/s steady (27.3 t/s first request) | 167/245 drafts accepted |
+| Existing Qwen4 pack + engram IQ4_NL | 952 tokens, 200 generated | 351.4 t/s prefill, 41.3 t/s decode | 136/203 drafts accepted |
+| Existing Qwen4 pack + engram IQ4_NL | 12803 tokens, 20 generated | 1048.6 t/s prefill, 28.8 t/s decode | recovered `COBALT-ORCHID-7319` at 12.8k |
+| UD-Q4_K_XL pack + engram IQ4_NL | 952 tokens, 200 generated | 535.4 t/s prefill, 21.7 t/s decode | 5849 VRAM experts vs 7322 |
+
+The llama.cpp Qwen4 preset was capped at 16384 context and about 8.4-8.9 t/s
+decode. Strata reaches 262144 context and 2.4-6x decode, but stays below the
+upstream P100 report of 108-130 t/s decode / 1000+ t/s prefill: that machine
+has 14 cores / 28 threads, while this jail has 8 logical CPUs and
+`RLIMIT_MEMLOCK=0` so the 10.7 GiB PLE table cannot be pinned. The larger
+UD-Q4_K_XL experts leave fewer slots in VRAM (5849 vs 7322), shifting work to
+the CPU and halving decode speed. DFlash2 acceptance was 64-68%.
+
+Strata has no FreeBSD package or port: the P100 engine is a CUDA 12.6 Linux
+binary built under Linuxulator and depends on `strata`-specific patched
+sources and model packs. Maya was not run; it requires compute capability
+7.0+ and calls Pascal experimental. The consolidated jail router stays on
 llama.cpp.
 
 ## Quick start (FreeBSD jail)
