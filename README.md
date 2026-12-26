@@ -255,9 +255,13 @@ the CPU and halving decode speed. DFlash2 acceptance was 64-68%.
 
 Strata has no FreeBSD package or port: the P100 engine is a CUDA 12.6 Linux
 binary built under Linuxulator and depends on `strata`-specific patched
-sources and model packs. Maya was not run; it requires compute capability
-7.0+ and calls Pascal experimental. The consolidated jail router stays on
-llama.cpp.
+sources and model packs. The Inkling 2 Mini `strata-inkling` target was built
+from the same snapshot on 2026-12-26 and tested against
+`/models/Inkling-2-Mini-Q4_0.gguf` with `/usr/local/etc/strata/inkling2.json`
+(32K context, fp8 KV, 2573/3072 experts in VRAM): a short chat request replied
+`P100-STRATA-OK` at 22.0 t/s decode / 32.5 t/s prompt. Maya was not run; it
+requires compute capability 7.0+ and calls Pascal experimental. The
+consolidated jail router stays on llama.cpp.
 
 ## Quick start (FreeBSD jail)
 

@@ -1,0 +1,32 @@
+{
+ "exe": "/usr/local/bin/strata-inkling",
+ "arch": "inkling2_loop",
+ "args": [
+  "--native",
+  "/models/Inkling-2-Mini-Q4_0.gguf",
+  "--max-context",
+  "32768",
+  "--cpu-threads",
+  "4",
+  "--kv",
+  "fp8"
+ ],
+ "cwd": "/usr/local/share/strata/inkling2",
+ "tokenizer": "/usr/local/etc/strata/tokenizer-inkling2",
+ "model_name": "inkling-2-mini-q4_0",
+ "display_name": "Inkling-2-Mini Q4_0 (Strata, Tesla P100)",
+ "log": "/var/log/strata/inkling2-server.log",
+ "lib_dirs": [
+  "/usr/local/lib/strata",
+  "/compat/linux/usr/lib64",
+  "/compat/linux/usr/local/cuda-12.6/lib64"
+ ],
+ "port": 8097,
+ "cuda": 12,
+ "gpu": 0,
+ "backend": "cuda",
+ "drafting": "off",
+ "env": {
+  "LD_PRELOAD": "/compat/linux/root/dummy-uvm.so"
+ }
+}

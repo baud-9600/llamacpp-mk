@@ -10,7 +10,7 @@
 # /etc/rc.conf:
 #   strata_enable="YES"
 #   strata_config="/usr/local/etc/strata/qwen4-q4.json"
-#   strata_port="8081"
+#   strata_port="8097"
 #   strata_host="0.0.0.0"
 
 [ -r /etc/rc.conf ] && . /etc/rc.conf
@@ -22,7 +22,7 @@ logfile=/var/log/${name}.log
 python=/usr/local/bin/python3.12
 engine=${strata_engine:-/usr/local/share/strata/engine/qwen4}
 config=${strata_config:-/usr/local/etc/strata/qwen4-q4.json}
-port=${strata_port:-8081}
+port=${strata_port:-8097}
 host=${strata_host:-0.0.0.0}
 
 enabled() {
