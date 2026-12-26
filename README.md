@@ -1,12 +1,12 @@
-# NVIDIA Tesla P100 (GP100, sm_60) with llama.cpp on FreeBSD
+# NVIDIA Tesla P100 (GP100, sm_60) inference on FreeBSD: llama.cpp and Strata
 
 Pascal-specific build notes, patches and a working server setup for
-llama.cpp on a Tesla P100-PCIE-16GB.
+llama.cpp and Strata on a Tesla P100-PCIE-16GB.
 
 This branch, `p100-mk`, consolidates the former per-model `p100-*` branches
 into one server tree. The engine is upstream llama.cpp at `7a4bee9` with the
 sm_60 CUDA-graphs change, the Qwen4 tokenizer pre-type patch and full CUDA
-FlashAttention for `q4_0`, `q8_0` and `f16` KV (`scripts/build-qwen4.sh`),
+FlashAttention for `q4_0`, `q8_0` and `f16` KV (`llama.cpp/scripts/build-qwen4.sh`),
 built with `-DGGML_OPENMP=OFF`. It serves Groot, Inkling 2 Mini, Flint,
 Qwen4, Bienenelfe Mini, Mistral 5 Nano (NemoChonk) and Metis Hybrid 27B from
 one router on port 9931.
@@ -18,6 +18,15 @@ on upstream `7a4bee9`; it is not part of the consolidated router.
 The earlier prototux `c74c71a6` tree plus 9 Inkling patches remains on the
 old `p100-*` branches for history. The sbendhiba v1.0.0 + 79 Pascal patches
 stack is not part of this repo.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `llama.cpp/patches/` | llama.cpp `sm_60` and Inkling 2 patches, plus the Qwen4 patch series |
+| `llama.cpp/scripts/` | llama.cpp build and helper scripts |
+| `strata/` | Strata P100 build script and Qwen4 server configs |
+| `jail/p100/` | FreeBSD jail rc.d units (`p100_llama`, `strata`, fan control), model presets and GPU exporter |
 
 ## Measured on the P100
 
@@ -198,7 +207,7 @@ Decode on a P100 is not bandwidth-bound but launch-bound: the GPU sits at
 35-45 W of 250 W. Two things matter:
 
 - **CUDA graphs.** Upstream disables them for compute capability below 7.5.
-  The one-line change in `patches/0010-cuda-graphs-sm60.patch` removes that
+  The one-line change in `llama.cpp/patches/0010-cuda-graphs-sm60.patch` removes that
   gate (idea: upstream PR #27721, which only enables sm_61). With the gate
   removed, Inkling went from 9.2 to 32 t/s and Flint from 10.9 to 41 t/s on
   the prototux tree.
@@ -214,13 +223,18 @@ than it saves (acceptance 0.66 for Groot, 0.48 at n=4).
 
 Strata is usable on the P100 through Linuxulator and keeps the consolidated
 llama.cpp router as the default. The P100 snapshot under
-`/catalogue/P100-Strata/engine/qwen4` was built with
+`/usr/local/share/strata/engine/qwen4` was built with
 `-DCMAKE_CUDA_ARCHITECTURES=60 -DSTRATA_EXPERIMENTAL_SM60=ON
--DSTRATA_GEOMETRY=q4_lite` (binary `strata 0.1.73`) and served by the bundled
-FreeBSD Python `server.py` with `backend: cuda`, `LD_PRELOAD=/root/dummy-uvm.so`
-and DFlash2 (`--spec 8 --draft-conf 0.45`). Qwen4 ran at `--max-context
-262144 --kv int8 --kv-resident 20480 --ple-io ram --vram-reserve-mib 448`
-with 15.8 GiB VRAM and about 16 GiB experts in RAM.
+-DSTRATA_GEOMETRY=q4_lite` (build script `strata/build-qwen4-sm60.sh`; binary
+installed as `/usr/local/bin/strata`, `strata 0.1.73`) and served by the
+bundled FreeBSD Python `server.py` with `backend: cuda`,
+`LD_PRELOAD=/root/dummy-uvm.so` and DFlash2 (`--spec 8 --draft-conf 0.45`).
+Qwen4 ran at `--max-context 262144 --kv int8 --kv-resident 20480 --ple-io
+ram --vram-reserve-mib 448` with 15.8 GiB VRAM and about 16 GiB experts in
+RAM. Server configs live in `/usr/local/etc/strata/qwen4-q4.json` and
+`qwen4-q4kxl.json`, model packs under `/catalogue/qwen4-strata/`, and the
+`strata` rc.d unit starts the server on port 8081 (stop `p100_llama` first;
+only one engine can hold the P100).
 
 Measured 2026-12-24 on srv01 (same 8-logical-CPU jail cpuset):
 
@@ -266,16 +280,16 @@ tmpfs	/compat/linux/tmp	tmpfs	rw,mode=1777	0	0
 Build inside the jail:
 
 ```sh
-git clone https://github.com/baud-9600/llamacpp-mk
-cd llamacpp-mk
+git clone https://github.com/baud-9600/llama-strata-mk
+cd llama-strata-mk
 git checkout p100-mk
-./scripts/build-qwen4.sh  # 7a4bee9 + sm_60 graphs + full CUDA FA
+./llama.cpp/scripts/build-qwen4.sh  # 7a4bee9 + sm_60 graphs + full CUDA FA
 # -> llama.cpp-qwen4/build/bin/llama-server
 ```
 
 The repo holds only the patches, build scripts and jail units: no llama.cpp
-source tree. `scripts/build-qwen4.sh` fetches `7a4bee9` and applies
-`patches/qwen4/`. CUDA 12.x is required: CUDA 13.0 removed offline compilation
+source tree. `llama.cpp/scripts/build-qwen4.sh` fetches `7a4bee9` and applies
+`llama.cpp/patches/qwen4/`. CUDA 12.x is required: CUDA 13.0 removed offline compilation
 for compute capabilities below 7.5, and driver branch 580 is the last that
 supports Pascal (LTS through 2028). The Linux CUDA userland needs the
 `dummy-uvm.so` shim (UVM does not exist in the FreeBSD driver); `LD_PRELOAD`
@@ -283,20 +297,20 @@ it for every run.
 
 ## Server setup
 
-`p100/models.ini` holds all presets and flags. The router loads one model at a
-time (`--models-max 1`) and unloads the previous one on switch:
+`jail/p100/models.ini` (installed as `/usr/local/etc/p100-llama/models.ini`)
+holds all presets and flags. The router loads one model at a time (`--models-max 1`) and unloads the previous one on switch:
 
 ```sh
-GGML_CUDA_GRAPH_CHUNK_SIZE=0 llama-server --models-preset /models/models.ini \
+GGML_CUDA_GRAPH_CHUNK_SIZE=0 llama-server --models-preset /usr/local/etc/p100-llama/models.ini \
     --models-max 1 --jinja --no-webui --host 0.0.0.0 --port 9931
 ```
 
-`p100/p100_llama` is the rc.d unit and `p100/nvidia_gpu_exporter` exposes the
-GPU metrics on port 9835. The jail uses the adapted Dell R730 fan controller
+`jail/p100/p100_llama` is the rc.d unit and `jail/p100/nvidia_gpu_exporter`
+exposes the GPU metrics on port 9835. The jail uses the adapted Dell R730 fan controller
 and dashboard from
 [baud-9600/Dell-r730-GPU-Temp](https://github.com/baud-9600/Dell-r730-GPU-Temp)
 with local IPMI (`/dev/ipmi0`, no iDRAC network), a 20-50 % chassis duty
-curve, SQLite history and a Flask dashboard on port 8090. `p100/fanctl.sh`
+curve, SQLite history and a Flask dashboard on port 8090. `jail/p100/fanctl.sh`
 remains the earlier lightweight night-aware controller (night idle 10 %, 25 %
 under GPU load, max 50 % when warm).
 
@@ -306,7 +320,7 @@ under GPU load, max 50 % when warm).
 |---|---|
 | `0010-cuda-graphs-sm60.patch` | enable CUDA graphs below Volta (this repo) |
 | `0011-qwen4-tokenizer-pre-type.patch` | map the Qwen4 tokenizer pre-type to Qwen 3.5 with `ignore_merges` (this repo) |
-| `patches/qwen4/0001-cuda-graphs-sm60.patch` | enable sm_60 CUDA graphs on the 7a4bee9 tree |
+| `llama.cpp/patches/qwen4/0001-cuda-graphs-sm60.patch` | enable sm_60 CUDA graphs on the 7a4bee9 tree |
 | 0001 prototux | CUDA flash attention with Inkling's indexed relative-position bias |
 | 0002, 0006 | DSpark speculative decoding for Inkling |
 | 0003 | fused Inkling glue kernels (realugbun) |
@@ -340,4 +354,4 @@ under GPU load, max 50 % when warm).
 ## License
 
 The llama.cpp tree keeps its MIT license. The patches carry their upstream
-authors as listed in `patches/README.md`.
+authors as listed in `llama.cpp/patches/README.md`.

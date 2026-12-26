@@ -10,7 +10,7 @@
 # /etc/rc.conf:
 #   p100_llama_enable="YES"
 #   p100_llama_port="9931"
-#   p100_llama_preset="/models/models.ini"
+#   p100_llama_preset="/usr/local/etc/p100-llama/models.ini"
 
 [ -r /etc/rc.conf ] && . /etc/rc.conf
 [ -r /etc/rc.conf.local ] && . /etc/rc.conf.local
@@ -19,7 +19,7 @@ name=p100_llama
 pidfile=/var/run/${name}.pid
 logfile=/var/log/p100_llama.log
 bin=/compat/linux/root/llama-ink-proto/build/bin/llama-server
-preset=${p100_llama_preset:-/models/models.ini}
+preset=${p100_llama_preset:-/usr/local/etc/p100-llama/models.ini}
 port=${p100_llama_port:-9931}
 host=${p100_llama_host:-0.0.0.0}
 lib=/compat/linux/usr/lib64:/compat/linux/usr/local/cuda-12.6/lib64

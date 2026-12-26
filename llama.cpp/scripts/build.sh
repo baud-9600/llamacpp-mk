@@ -1,11 +1,15 @@
 #!/bin/sh
-# Build the Qwen4 branch: upstream llama.cpp 7a4bee9 + sm_60 CUDA graphs + CUDA FlashAttention.
-# OpenMP is disabled because libgomp barriers are slow under the FreeBSD Linuxulator.
+# Build the P100 stack out of the patches in this repo.
+#
+#   ./scripts/build.sh            # into ./llama.cpp, CUDA arch 60
+#   ./scripts/build.sh /path/to/llama.cpp
+#
+# Needs git, cmake, a CUDA 12.x toolkit (13.0 dropped sm_60) and gcc <= 14.
 set -eu
 
 here=$(cd -- "$(dirname -- "$0")/.." && pwd)
-target=${1:-$here/llama.cpp-qwen4}
-commit=7a4bee930df5bf4dac5b7370196a4ce458fef5de
+target=${1:-$here/build/llama.cpp}
+commit=c74c71a6f7a0b06df30f979520e5d9a86a4d60ad
 
 if [ -d "$target/.git" ]; then
     git -C "$target" fetch -q --depth 1 origin "$commit"
@@ -19,18 +23,15 @@ else
     git -C "$target" checkout -q FETCH_HEAD
 fi
 
-for p in "$here"/patches/qwen4/*.patch; do
+for p in "$here"/patches/*.patch; do
     echo "apply $(basename "$p")"
     git -C "$target" apply --whitespace=nowarn "$p"
 done
 
 cmake -S "$target" -B "$target/build" -DCMAKE_BUILD_TYPE=Release \
     -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=60 -DGGML_NATIVE=ON \
-    -DGGML_OPENMP=OFF -DGGML_CUDA_FA=ON \
-    -DGGML_CUDA_FA_QUANTS="q4_0-q4_0;q8_0-q8_0;f16-f16" \
     -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_CURL=OFF \
     -DLLAMA_BUILD_TESTS=OFF
-cmake --build "$target/build" -j "$(nproc 2>/dev/null || echo 8)" \
-    --target llama-server llama-bench
+cmake --build "$target/build" -j "$(nproc 2>/dev/null || echo 8)"
 
 echo "built: $target/build/bin/llama-server"
