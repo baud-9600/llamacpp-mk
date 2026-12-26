@@ -297,8 +297,11 @@ it for every run.
 
 ## Server setup
 
-`jail/p100/models.ini` (installed as `/usr/local/etc/p100-llama/models.ini`)
-holds all presets and flags. The router loads one model at a time (`--models-max 1`) and unloads the previous one on switch:
+The llama.cpp binaries are installed as `/usr/local/bin/llama-server` and
+`/usr/local/bin/llama-bench`, with the shared libraries under
+`/usr/local/lib/llama.cpp/`. `jail/p100/models.ini` (installed as
+`/usr/local/etc/p100-llama/models.ini`) holds all presets and flags. The
+router loads one model at a time (`--models-max 1`) and unloads the previous one on switch:
 
 ```sh
 GGML_CUDA_GRAPH_CHUNK_SIZE=0 llama-server --models-preset /usr/local/etc/p100-llama/models.ini \
